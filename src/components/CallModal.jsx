@@ -46,33 +46,41 @@ const CallModal = ({
     }
   };
 
-  const playRingtone = (isIncoming = false) => {
+   const playRingtone = (mode = "ringing") => {
     stopRingtone();
     const playTone = () => {
       try {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         const ctx = new AudioContext();
+        if (ctx.state === "suspended") ctx.resume();
         audioCtxRef.current = ctx;
 
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = "sine";
-        osc.frequency.setValueAtTime(isIncoming ? 520 : 440, ctx.currentTime);
-        if (isIncoming) {
+
+        if (mode === "calling") {
+          osc.frequency.setValueAtTime(380, ctx.currentTime);
+        } else if (mode === "incoming") {
+          osc.frequency.setValueAtTime(520, ctx.currentTime);
           osc.frequency.setValueAtTime(660, ctx.currentTime + 0.25);
+        } else {
+          osc.frequency.setValueAtTime(440, ctx.currentTime);
+          osc.frequency.setValueAtTime(480, ctx.currentTime + 0.2);
         }
-        gain.gain.setValueAtTime(0.08, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.85);
 
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start();
-        osc.stop(ctx.currentTime + 0.8);
+        osc.stop(ctx.currentTime + 0.85);
       } catch (e) {}
     };
 
     playTone();
-    ringtoneIntervalRef.current = setInterval(playTone, 2200);
+    ringtoneIntervalRef.current = setInterval(playTone, 2000);
   };
 
   const getSafeMediaStream = async (type) => {

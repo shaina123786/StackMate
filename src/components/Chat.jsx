@@ -50,6 +50,7 @@ const Chat = () => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
   const [targetUser, setTargetUser] = useState(null);
+  const [imgError, setImgError] = useState(false);
   const [isOnline, setIsOnline] = useState(false);
   const [outgoingCallType, setOutgoingCallType] = useState(null);
 
@@ -88,7 +89,8 @@ const Chat = () => {
   const sentMessagesRef = useRef(new Set());
   const chatBottomRef = useRef(null);
   const fileInputRef = useRef(null);
-const [socketInstance, setSocketInstance] = useState(null);
+  const [socketInstance, setSocketInstance] = useState(null);
+
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -100,6 +102,7 @@ const [socketInstance, setSocketInstance] = useState(null);
       });
       setMessages(res?.data?.messages || []);
       setTargetUser(res?.data?.targetUser || null);
+      setImgError(false);
     } catch (err) {
       console.error("Chat History Fetch Error:", err);
     }
@@ -122,7 +125,8 @@ const [socketInstance, setSocketInstance] = useState(null);
 
     const socket = createSocketConnection();
     socketRef.current = socket;
-setSocketInstance(socket);
+    setSocketInstance(socket);
+
     socket.emit("joinChat", {
       userId: loggedInUser._id,
       targetUserId,
@@ -388,10 +392,11 @@ setSocketInstance(socket);
       <div className="w-full max-w-3xl h-[85vh] bg-[#0A0F1E] rounded-3xl border border-[#C9A84C]/30 flex flex-col shadow-2xl relative overflow-hidden">
         <div className="p-4 bg-[#111827] border-b border-[#C9A84C]/20 flex items-center justify-between">
           <Link to={`/user/${targetUserId}`} className="flex items-center gap-3 group no-underline">
-            {targetUser?.photoUrl ? (
+            {targetUser?.photoUrl && !imgError ? (
               <img
                 src={targetUser.photoUrl}
                 alt="profile"
+                onError={() => setImgError(true)}
                 className="w-11 h-11 rounded-full object-cover border-2 border-[#C9A84C] group-hover:scale-105 transition"
               />
             ) : (
