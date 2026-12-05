@@ -32,36 +32,33 @@ const Connections = () => {
     return <h1 className="text-center text-gray-400 mt-10">No connection found!</h1>;
 
   return (
-    <div className="flex flex-col items-center my-10 gap-6">
+    <div className="flex flex-col items-center my-10 gap-6 px-4">
       {connections.map((connection) => {
         const { _id, firstName, lastName, photoUrl, about, skills } = connection;
 
         return (
           <div
             key={_id}
-            className="w-[480px] min-h-[140px] bg-[#0f172a] rounded-2xl p-5 flex items-center justify-between shadow-lg border border-[#C9A84C]/30 hover:shadow-[0_0_25px_rgba(201,168,76,0.25)] transition"
+            className="w-full max-w-[480px] min-h-[140px] bg-[#0f172a] rounded-2xl p-5 flex items-center justify-between gap-4 shadow-lg border border-[#C9A84C]/30 hover:shadow-[0_0_25px_rgba(201,168,76,0.25)] transition"
           >
-            <div className="flex items-center gap-4">
-              {/* IMAGE */}
+            <Link to={`/user/${_id}`} className="flex items-center gap-4 group no-underline">
               {photoUrl ? (
                 <img
                   src={photoUrl}
                   alt="profile"
-                  className="w-20 h-20 rounded-full object-cover border-2 border-[#C9A84C]"
+                  className="w-20 h-20 rounded-full object-cover border-2 border-[#C9A84C] group-hover:scale-105 transition"
                 />
               ) : (
-                <div className="w-20 h-20 rounded-full flex items-center justify-center bg-gradient-to-br from-yellow-500 to-yellow-700 text-black text-xl font-bold border-2 border-[#C9A84C]">
+                <div className="w-20 h-20 rounded-full flex items-center justify-center bg-gradient-to-br from-yellow-500 to-yellow-700 text-black text-xl font-bold border-2 border-[#C9A84C] group-hover:scale-105 transition">
                   {firstName?.charAt(0).toUpperCase()}
                 </div>
               )}
 
-              {/* DETAILS */}
               <div className="flex flex-col justify-center max-w-[220px]">
                 <h2 className="text-[#C9A84C] text-lg font-semibold">
                   {firstName} {lastName}
                 </h2>
 
-                {/* Skills */}
                 <div className="flex gap-1.5 mt-1 flex-wrap">
                   {skills?.map((skill, i) => (
                     <span
@@ -73,15 +70,13 @@ const Connections = () => {
                   ))}
                 </div>
 
-                {/* Bio */}
                 <p className="italic text-gray-400 text-xs mt-2 leading-relaxed truncate">
                   {about && about !== "this is default" ? about : "✨ No bio yet"}
                 </p>
               </div>
-            </div>
+            </Link>
 
-            {/* 🟢 MATCHED THEME CHAT BUTTON */}
-            <Link to={"/chat/" + _id}>
+            <Link to={"/chat/" + _id} className="shrink-0">
               <button className="px-4 py-2.5 bg-gradient-to-r from-[#C9A84C] to-[#D4A017] text-[#0A0F1E] font-bold text-xs uppercase tracking-wider rounded-xl hover:scale-105 hover:shadow-[0_0_15px_rgba(201,168,76,0.4)] transition cursor-pointer flex items-center gap-1.5">
                 💬 Chat
               </button>

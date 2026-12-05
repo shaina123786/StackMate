@@ -4,26 +4,33 @@ import axios from "axios";
 import { useDispatch } from "react-redux";
 import { removeFeed } from "../utils/feedSlice";
 
-const UserCard = ({ user, isEdit, onImageClick }) => {
+const UserCard = ({ user, isEdit, onImageClick, children }) => {
   const dispatch = useDispatch();
   const [swipeClass, setSwipeClass] = useState("");
 
-  const { _id, age, Gender, skills, about, firstName, lastName, photoUrl } =
-    user || {};
+  const {
+    _id,
+    age,
+    Gender,
+    skills,
+    about,
+    firstName,
+    lastName,
+    photoUrl,
+    matchScore,
+    matchReason,
+  } = user || {};
 
   const firstLetter = firstName ? firstName.charAt(0).toUpperCase() : "?";
 
   const handleSendReq = async (status, receiver) => {
-    // 1. Instantly apply animation class
     if (status === "ignored") {
       setSwipeClass("-translate-x-[150%] -rotate-12 opacity-0");
     } else if (status === "interested") {
       setSwipeClass("translate-x-[150%] rotate-12 opacity-0");
     }
 
-    // 2. Wait 250ms for smooth exit transition then dispatch and reset
     setTimeout(() => {
-      // Background API call without blocking UI
       axios
         .post(
           `${BASE_URL}/request/send/${status}/${receiver}`,
@@ -32,9 +39,8 @@ const UserCard = ({ user, isEdit, onImageClick }) => {
         )
         .catch((err) => console.log("Request Error:", err));
 
-      // Instant Redux Remove
       dispatch(removeFeed(receiver));
-      setSwipeClass(""); 
+      setSwipeClass("");
     }, 250);
   };
 
@@ -42,9 +48,28 @@ const UserCard = ({ user, isEdit, onImageClick }) => {
     <div
       className={`w-[340px] min-h-[440px] bg-[#111827] rounded-[30px] p-6 flex flex-col justify-between items-center border border-[#C9A84C]/30 transition-all duration-300 ease-in-out transform hover:scale-[1.02] shadow-[0_10px_40px_rgba(0,0,0,0.6)] hover:shadow-[0_0_40px_rgba(201,168,76,0.25)] ${swipeClass}`}
     >
-      {/* TOP CONTENT CONTAINER */}
       <div className="flex flex-col items-center w-full">
-        {/* AVATAR CIRCLE */}
+        {!isEdit && matchScore && (
+          <div className="w-full mb-2 px-3 py-1.5 rounded-xl bg-[#0A0F1E] border border-[#C9A84C]/40 flex flex-col items-center text-center">
+            <span
+              className={`text-xs font-bold tracking-wide ${
+                matchScore >= 80
+                  ? "text-emerald-400"
+                  : matchScore >= 65
+                  ? "text-[#C9A84C]"
+                  : "text-sky-400"
+              }`}
+            >
+              {matchScore}% Stack Match
+            </span>
+            {matchReason && (
+              <span className="text-[11px] text-gray-300 mt-0.5">
+                {matchReason}
+              </span>
+            )}
+          </div>
+        )}
+
         <div className="relative my-3">
           {photoUrl ? (
             <img
@@ -58,8 +83,7 @@ const UserCard = ({ user, isEdit, onImageClick }) => {
             </div>
           )}
 
-          {/* EDIT MODE (+) BUTTON */}
-          {isEdit && (
+          {isEdit && onImageClick && (
             <button
               type="button"
               onClick={onImageClick}
@@ -71,8 +95,7 @@ const UserCard = ({ user, isEdit, onImageClick }) => {
           )}
         </div>
 
-        {/* NAME & DETAILS */}
-        <div className="text-center mt-7 w-full">
+        <div className="text-center mt-5 w-full">
           <h2 className="text-2xl font-bold text-[#C9A84C] tracking-wide">
             {firstName || "First Name"} {lastName || ""}
           </h2>
@@ -84,7 +107,6 @@ const UserCard = ({ user, isEdit, onImageClick }) => {
             </p>
           )}
 
-          {/* SKILLS */}
           {skills && skills.length > 0 && (
             <div className="flex flex-wrap justify-center gap-1.5 mt-3 mb-2">
               {skills.map((skill, index) => (
@@ -100,30 +122,32 @@ const UserCard = ({ user, isEdit, onImageClick }) => {
 
           <div className="w-12 h-[1px] bg-[#C9A84C]/30 mx-auto my-3"></div>
 
-          {/* BIO */}
           <p className="italic text-gray-400 text-sm px-2 leading-relaxed">
             {about ? about : "✨ No bio yet"}
           </p>
         </div>
       </div>
 
-      {/* ACTION BUTTONS */}
-      {!isEdit && (
-        <div className="flex justify-between mt-5 gap-3 w-full">
-          <button
-            onClick={() => handleSendReq("ignored", _id)}
-            className="w-1/2 py-2 rounded-xl bg-red-100 text-red-600 font-semibold hover:bg-red-200 transition cursor-pointer active:scale-95"
-          >
-            Ignore
-          </button>
+      {children ? (
+        <div className="flex justify-between mt-5 gap-3 w-full">{children}</div>
+      ) : (
+        !isEdit && (
+          <div className="flex justify-between mt-5 gap-3 w-full">
+            <button
+              onClick={() => handleSendReq("ignored", _id)}
+              className="w-1/2 py-2 rounded-xl bg-red-100 text-red-600 font-semibold hover:bg-red-200 transition cursor-pointer active:scale-95"
+            >
+              Ignore
+            </button>
 
-          <button
-            onClick={() => handleSendReq("interested", _id)}
-            className="w-1/2 py-2 rounded-xl bg-green-100 text-green-600 font-semibold hover:bg-green-200 transition cursor-pointer active:scale-95"
-          >
-            Interested
-          </button>
-        </div>
+            <button
+              onClick={() => handleSendReq("interested", _id)}
+              className="w-1/2 py-2 rounded-xl bg-green-100 text-green-600 font-semibold hover:bg-green-200 transition cursor-pointer active:scale-95"
+            >
+              Interested
+            </button>
+          </div>
+        )
       )}
     </div>
   );

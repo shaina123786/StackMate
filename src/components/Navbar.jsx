@@ -17,6 +17,13 @@ const Navbar = () => {
   const [showNotif, setShowNotif] = useState(false);
   const notifRef = useRef();
 
+  // Search States
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchRef = useRef();
+
   const handleLogout = async () => {
     try {
       await axios.post(BASE_URL + "/logout", {}, { withCredentials: true });
@@ -26,6 +33,31 @@ const Navbar = () => {
       console.log(err);
     }
   };
+
+  useEffect(() => {
+    if (!user || searchQuery.trim().length < 2) {
+      setSearchResults([]);
+      return;
+    }
+
+    const delayDebounce = setTimeout(async () => {
+      try {
+        setIsSearching(true);
+        const res = await axios.get(
+          `${BASE_URL}/user/search?q=${encodeURIComponent(searchQuery.trim())}`,
+          { withCredentials: true }
+        );
+        setSearchResults(res?.data?.data || []);
+        setShowSearchDropdown(true);
+      } catch (err) {
+        console.log("Search Error:", err);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(delayDebounce);
+  }, [searchQuery, user]);
 
   useEffect(() => {
     const fetchNotif = async () => {
@@ -95,6 +127,9 @@ const Navbar = () => {
       if (notifRef.current && !notifRef.current.contains(e.target)) {
         setShowNotif(false);
       }
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setShowSearchDropdown(false);
+      }
     };
 
     document.addEventListener("mousedown", handleClickOutside);
@@ -120,17 +155,17 @@ const Navbar = () => {
 
   return (
     <div
-      className="flex justify-between items-center px-8 py-4 sticky top-0 z-50"
+      className="flex justify-between items-center px-8 py-4 sticky top-0 z-50 gap-4"
       style={{
         background: "#070B14",
         borderBottom: "1px solid #C9A84C44",
         boxShadow: "0 2px 20px rgba(201, 168, 76, 0.1)",
       }}
     >
-      {/* LOGO - Pointed to /feed */}
+      {/* LOGO */}
       <Link
         to="/feed"
-        className="flex items-center gap-2 hover:scale-105 transition"
+        className="flex items-center gap-2 hover:scale-105 transition shrink-0"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -149,10 +184,93 @@ const Navbar = () => {
         </span>
       </Link>
 
+      {/* SEARCH BAR (Center) */}
+      {user && (
+        <div ref={searchRef} className="relative flex-1 max-w-md mx-4">
+          <div className="flex items-center bg-[#111827] border border-[#C9A84C]/30 rounded-full px-4 py-2 focus-within:border-[#C9A84C] transition">
+            <span className="text-[#C9A84C] text-sm mr-2">🔍</span>
+            <input
+              type="text"
+              value={searchQuery}
+              onFocus={() => searchQuery.trim().length >= 2 && setShowSearchDropdown(true)}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search developers by name or skill..."
+              className="bg-transparent text-sm text-[#E8D5A3] placeholder-gray-500 w-full focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => {
+                  setSearchQuery("");
+                  setSearchResults([]);
+                  setShowSearchDropdown(false);
+                }}
+                className="text-gray-400 hover:text-white text-xs ml-2"
+              >
+                ✖
+              </button>
+            )}
+          </div>
+
+          {/* SEARCH RESULTS DROPDOWN */}
+          {showSearchDropdown && searchQuery.trim().length >= 2 && (
+            <div className="absolute left-0 right-0 mt-2 bg-[#111827] border border-[#C9A84C]/40 rounded-2xl shadow-2xl overflow-hidden z-50">
+              {isSearching ? (
+                <p className="text-xs text-gray-400 p-4 text-center">Searching...</p>
+              ) : searchResults.length === 0 ? (
+                <p className="text-xs text-gray-400 p-4 text-center">
+                  No developers found for "{searchQuery}"
+                </p>
+              ) : (
+                <div className="max-h-72 overflow-y-auto divide-y divide-gray-800">
+                  {searchResults.map((dev) => (
+                    <div
+                      key={dev._id}
+                      onClick={() => {
+                        setShowSearchDropdown(false);
+                        setSearchQuery("");
+                        navigate(`/user/${dev._id}`);
+                      }}
+                      className="flex items-center justify-between px-4 py-3 hover:bg-[#C9A84C]/10 cursor-pointer transition"
+                    >
+                      <div className="flex items-center gap-3">
+                        {dev.photoUrl ? (
+                          <img
+                            src={dev.photoUrl}
+                            alt="avatar"
+                            className="w-9 h-9 rounded-full object-cover border border-[#C9A84C]"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-yellow-500 to-yellow-700 flex items-center justify-center text-black text-sm font-bold">
+                            {dev.firstName?.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-sm font-semibold text-[#C9A84C]">
+                            {dev.firstName} {dev.lastName || ""}
+                          </p>
+                          <p className="text-[11px] text-gray-400 truncate max-w-[200px]">
+                            {dev.skills?.length > 0
+                              ? dev.skills.slice(0, 3).join(", ")
+                              : dev.about || "Developer"}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[11px] text-[#C9A84C] font-semibold">
+                        View →
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* USER SECTION */}
       {user && (
-        <div className="flex items-center gap-5">
-          {/* 🔔 NOTIFICATION BELL */}
+        <div className="flex items-center gap-5 shrink-0">
+          {/* NOTIFICATION BELL */}
           <div ref={notifRef} className="relative mt-1">
             <div
               onClick={() => setShowNotif(!showNotif)}
@@ -161,14 +279,12 @@ const Navbar = () => {
               🔔
             </div>
 
-            {/* COUNT BADGE */}
             {allNotif.length > 0 && (
               <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-[10px] text-white px-1.5 py-0.5 rounded-full font-bold shadow-lg">
                 {allNotif.length}
               </span>
             )}
 
-            {/* DROPDOWN POPUP */}
             {showNotif && (
               <div className="absolute right-0 mt-4 w-72 p-4 rounded-2xl bg-[#111827] border border-[#C9A84C33] shadow-[0_10px_40px_rgba(0,0,0,0.7)] animate-fadeIn z-50">
                 <p className="text-[#C9A84C] font-bold mb-3 tracking-wide">
@@ -181,10 +297,17 @@ const Navbar = () => {
                   </p>
                 ) : (
                   <div className="flex flex-col gap-2.5 max-h-60 overflow-y-auto pr-1">
-                    {allNotif.slice(0, 4).map((item) => (
+                   {allNotif.slice(0, 4).map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center gap-3 text-sm text-gray-300 pb-2 border-b border-gray-800 last:border-0"
+                        onClick={() => {
+                          const targetId = item.data?._id;
+                          if (targetId) {
+                            setShowNotif(false);
+                            navigate(`/user/${targetId}`);
+                          }
+                        }}
+                        className="flex items-center gap-3 text-sm text-gray-300 pb-2 border-b border-gray-800 last:border-0 hover:bg-[#C9A84C]/10 p-1.5 rounded-lg cursor-pointer transition"
                       >
                         {item.data?.photoUrl ? (
                           <img
@@ -226,7 +349,6 @@ const Navbar = () => {
             )}
           </div>
 
-          {/* WELCOME TEXT */}
           <span className="text-sm text-[#E8D5A3]">
             Welcome,{" "}
             <span className="text-[#C9A84C] font-semibold">
@@ -234,7 +356,6 @@ const Navbar = () => {
             </span>
           </span>
 
-          {/* AVATAR DROPDOWN */}
           <div className="dropdown dropdown-end mt-1">
             <div
               tabIndex={0}
@@ -254,7 +375,6 @@ const Navbar = () => {
               )}
             </div>
 
-            {/* MENU */}
             <ul
               tabIndex={0}
               className="menu dropdown-content mt-4 w-56 p-2 rounded-xl shadow-xl z-50"
@@ -272,7 +392,6 @@ const Navbar = () => {
                 </Link>
               </li>
 
-              {/* 🟢 FEED LINK FIXED WITH <li> TAG */}
               <li>
                 <Link
                   to="/feed"

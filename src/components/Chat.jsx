@@ -1,14 +1,13 @@
 import React, { useEffect, useState, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { useSelector } from "react-redux";
 import axios from "axios";
 import { BASE_URL } from "../utils/constant";
 import { createSocketConnection } from "../utils/socket";
 import EmojiPicker, { Theme } from "emoji-picker-react";
+import CallModal from "./CallModal";
 
-
-const GIPHY_API_KEY = "9MqnXjqXJfkey27FQrgKq1CmmdALZlJO"; // <-- yahan apni real key daalo
-
+const GIPHY_API_KEY = "9MqnXjqXJfkey27FQrgKq1CmmdALZlJO";
 
 const fileToBase64 = (file) =>
   new Promise((resolve, reject) => {
@@ -18,6 +17,32 @@ const fileToBase64 = (file) =>
     reader.readAsDataURL(file);
   });
 
+const renderTextWithLinks = (text, isMe) => {
+  if (typeof text !== "string") return text;
+  const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+)/gi;
+  const parts = text.split(urlRegex);
+
+  return parts.map((part, i) => {
+    if (part.match(urlRegex)) {
+      const href = part.startsWith("http") ? part : `https://${part}`;
+      return (
+        <a
+          key={i}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`underline break-all font-medium ${
+            isMe ? "text-blue-900 hover:text-black" : "text-sky-400 hover:text-sky-300"
+          }`}
+        >
+          {part}
+        </a>
+      );
+    }
+    return part;
+  });
+};
+
 const Chat = () => {
   const { targetUserId } = useParams();
   const loggedInUser = useSelector((store) => store.user);
@@ -26,48 +51,44 @@ const Chat = () => {
   const [newMessage, setNewMessage] = useState("");
   const [targetUser, setTargetUser] = useState(null);
   const [isOnline, setIsOnline] = useState(false);
+  const [outgoingCallType, setOutgoingCallType] = useState(null);
 
-  // Popup & Feature States
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [activePickerTab, setActivePickerTab] = useState("emoji"); // 'emoji' | 'gif'
+  const [activePickerTab, setActivePickerTab] = useState("emoji");
   const [activeMsgOptions, setActiveMsgOptions] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
 
-  // GIF Search States
   const [gifQuery, setGifQuery] = useState("");
   const [gifResults, setGifResults] = useState([]);
   const [gifLoading, setGifLoading] = useState(false);
   const [gifError, setGifError] = useState(false);
 
-  // Poll States
   const [showPollModal, setShowPollModal] = useState(false);
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
 
-  // Contact States
   const [showContactModal, setShowContactModal] = useState(false);
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
 
-  // Camera States
   const [showCameraModal, setShowCameraModal] = useState(false);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const cameraStreamRef = useRef(null);
 
-  // Voice Note Recording States
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const recordingIntervalRef = useRef(null);
+  const shouldSendAudioRef = useRef(false);
 
   const socketRef = useRef(null);
   const sentMessagesRef = useRef(new Set());
   const chatBottomRef = useRef(null);
   const fileInputRef = useRef(null);
-
+const [socketInstance, setSocketInstance] = useState(null);
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -84,7 +105,6 @@ const Chat = () => {
     }
   };
 
-  // 🔔 NEW: chat khulte hi is sender ki pending notification clear (read) kar do
   const clearNotificationForSender = async () => {
     try {
       await axios.delete(BASE_URL + "/user/message-notifications/" + targetUserId, {
@@ -102,7 +122,7 @@ const Chat = () => {
 
     const socket = createSocketConnection();
     socketRef.current = socket;
-
+setSocketInstance(socket);
     socket.emit("joinChat", {
       userId: loggedInUser._id,
       targetUserId,
@@ -110,7 +130,7 @@ const Chat = () => {
 
     socket.on("messageReceived", (msgData) => {
       const senderId = typeof msgData.senderId === "object" ? msgData.senderId?._id : msgData.senderId;
-      
+
       if (senderId === loggedInUser?._id && sentMessagesRef.current.has(msgData.text)) {
         sentMessagesRef.current.delete(msgData.text);
         setMessages((prev) => {
@@ -122,7 +142,7 @@ const Chat = () => {
                 m._id.startsWith("temp-") &&
                 m.text === msgData.text
             );
-          if (tempIndex === -1) return [...prev, msgData]; // temp na mile to bas add kar do
+          if (tempIndex === -1) return [...prev, msgData];
           const realIndex = prev.length - 1 - tempIndex;
           const updated = [...prev];
           updated[realIndex] = msgData;
@@ -133,7 +153,6 @@ const Chat = () => {
       setMessages((prev) => [...prev, msgData]);
     });
 
-   
     socket.on("messageDeleted", ({ msgId }) => {
       setMessages((prev) => prev.filter((msg) => msg._id !== msgId));
     });
@@ -155,7 +174,6 @@ const Chat = () => {
 
     const replyText = replyTo ? replyTo.text : null;
 
-    
     const optimisticMsg = {
       _id: `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       senderId: loggedInUser._id,
@@ -181,40 +199,39 @@ const Chat = () => {
     setShowEmojiPicker(false);
   };
 
-  
   const getMessageKind = (msg) => {
     if (msg.type) return msg.type;
     if (typeof msg.text === "string") {
-      if (msg.text.startsWith("data:audio") || msg.text.startsWith("blob:") && msg.text.includes("audio")) return "audio";
+      if (msg.text.startsWith("data:audio") || (msg.text.startsWith("blob:") && msg.text.includes("audio"))) return "audio";
       if (msg.text.startsWith("data:image")) return "image";
     }
     return "text";
   };
 
-  // 🎙️ Voice Note Handler — WhatsApp jaisa "hold to record"
-  const startRecording = async (e) => {
-    if (e) e.preventDefault();
+  const startRecording = async () => {
     if (isRecording) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaRecorderRef.current = new MediaRecorder(stream);
       audioChunksRef.current = [];
+      shouldSendAudioRef.current = false;
 
       mediaRecorderRef.current.ondataavailable = (event) => {
         if (event.data.size > 0) audioChunksRef.current.push(event.data);
       };
 
       mediaRecorderRef.current.onstop = async () => {
-        // mic ko poori tarah band karo taaki browser ka recording indicator hat jaye
         stream.getTracks().forEach((track) => track.stop());
+        if (!shouldSendAudioRef.current) {
+          audioChunksRef.current = [];
+          return;
+        }
         const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         if (audioBlob.size > 0) {
           try {
-            
             const base64Audio = await fileToBase64(audioBlob);
             handleSendMessage(base64Audio, "audio");
           } catch (err) {
-            console.error("Audio encode error:", err);
             alert("Voice note bhejne me error aaya, dobara try karein");
           }
         }
@@ -231,8 +248,9 @@ const Chat = () => {
     }
   };
 
-  const stopRecording = () => {
+  const sendRecording = () => {
     if (mediaRecorderRef.current && isRecording) {
+      shouldSendAudioRef.current = true;
       mediaRecorderRef.current.stop();
       setIsRecording(false);
       clearInterval(recordingIntervalRef.current);
@@ -240,7 +258,17 @@ const Chat = () => {
     }
   };
 
-  // 📂 File Upload — ab base64 me bhejte hain (blob URL cross-user kaam nahi karta)
+  const cancelRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      shouldSendAudioRef.current = false;
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      clearInterval(recordingIntervalRef.current);
+      recordingIntervalRef.current = null;
+      setRecordingSeconds(0);
+    }
+  };
+
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -248,27 +276,21 @@ const Chat = () => {
       const base64File = await fileToBase64(file);
       handleSendMessage(base64File, file.type.startsWith("image") ? "image" : "document");
     } catch (err) {
-      console.error("File encode error:", err);
       alert("File bhejne me error aaya, dobara try karein");
     } finally {
-      e.target.value = ""; // taaki same file dobara select ho sake
+      e.target.value = "";
     }
   };
 
-  
   const handleDeleteMsg = (msgId, isUnsend = false) => {
-    
     setMessages((prev) => prev.filter((msg) => msg._id !== msgId));
-
     if (isUnsend && socketRef.current) {
       socketRef.current.emit("deleteMessage", { msgId, isUnsend: true, targetUserId });
     }
     setActiveMsgOptions(null);
   };
 
-  // 🖼️ GIF Search (Giphy) — trending on open, search on typing
   const fetchGifs = async (query) => {
-   
     if (!GIPHY_API_KEY || GIPHY_API_KEY === "YOUR_GIPHY_API_KEY_HERE") {
       setGifResults([]);
       setGifError("no-key");
@@ -279,16 +301,11 @@ const Chat = () => {
     setGifError(false);
     try {
       const endpoint = query.trim()
-        ? `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY_API_KEY}&q=${encodeURIComponent(
-            query
-          )}&limit=15&rating=g`
+        ? `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY_API_KEY}&q=${encodeURIComponent(query)}&limit=15&rating=g`
         : `https://api.giphy.com/v1/gifs/trending?api_key=${GIPHY_API_KEY}&limit=15&rating=g`;
-      // timeout laga diya hai taaki agar Giphy slow/blocked ho to "Loading..." hamesha ke liye
-      // atka na rahe, balki error dikha ke Retry ka option de
       const res = await axios.get(endpoint, { timeout: 10000 });
       setGifResults(res?.data?.data || []);
     } catch (err) {
-      console.error("Gif Fetch Error:", err);
       setGifResults([]);
       setGifError(true);
     } finally {
@@ -298,15 +315,11 @@ const Chat = () => {
 
   useEffect(() => {
     if (showEmojiPicker && activePickerTab === "gif") {
-      const delayDebounce = setTimeout(() => {
-        fetchGifs(gifQuery);
-      }, 400);
+      const delayDebounce = setTimeout(() => fetchGifs(gifQuery), 400);
       return () => clearTimeout(delayDebounce);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gifQuery, activePickerTab, showEmojiPicker]);
 
-  // 📊 Poll Handlers
   const handleAddPollOption = () => setPollOptions((prev) => [...prev, ""]);
   const handlePollOptionChange = (idx, value) => {
     setPollOptions((prev) => prev.map((opt, i) => (i === idx ? value : opt)));
@@ -320,27 +333,23 @@ const Chat = () => {
       alert("Poll ke liye ek question aur kam se kam 2 options daalein");
       return;
     }
-    const pollData = JSON.stringify({ question: pollQuestion.trim(), options: cleanOptions });
-    handleSendMessage(pollData, "poll");
+    handleSendMessage(JSON.stringify({ question: pollQuestion.trim(), options: cleanOptions }), "poll");
     setPollQuestion("");
     setPollOptions(["", ""]);
     setShowPollModal(false);
   };
 
-  // 👤 Contact Handlers
   const handleShareContact = () => {
     if (!contactName.trim() || !contactPhone.trim()) {
       alert("Naam aur phone number dono zaroori hai");
       return;
     }
-    const contactData = JSON.stringify({ name: contactName.trim(), phone: contactPhone.trim() });
-    handleSendMessage(contactData, "contact");
+    handleSendMessage(JSON.stringify({ name: contactName.trim(), phone: contactPhone.trim() }), "contact");
     setContactName("");
     setContactPhone("");
     setShowContactModal(false);
   };
 
-  // 📷 Camera Handlers
   const openCamera = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
@@ -369,25 +378,24 @@ const Chat = () => {
     if (!video || !canvas) return;
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    // base64 data-URL — direct cross-user compatible, blob ki zaroorat nahi
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
-    handleSendMessage(dataUrl, "image");
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    handleSendMessage(canvas.toDataURL("image/jpeg", 0.9), "image");
     closeCamera();
   };
 
   return (
     <div className="flex justify-center items-center my-4 px-4">
       <div className="w-full max-w-3xl h-[85vh] bg-[#0A0F1E] rounded-3xl border border-[#C9A84C]/30 flex flex-col shadow-2xl relative overflow-hidden">
-        
-        {/* 🟢 TOP HEADER */}
         <div className="p-4 bg-[#111827] border-b border-[#C9A84C]/20 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <Link to={`/user/${targetUserId}`} className="flex items-center gap-3 group no-underline">
             {targetUser?.photoUrl ? (
-              <img src={targetUser.photoUrl} alt="profile" className="w-11 h-11 rounded-full object-cover border-2 border-[#C9A84C]" />
+              <img
+                src={targetUser.photoUrl}
+                alt="profile"
+                className="w-11 h-11 rounded-full object-cover border-2 border-[#C9A84C] group-hover:scale-105 transition"
+              />
             ) : (
-              <div className="w-11 h-11 rounded-full bg-gradient-to-br from-yellow-500 to-yellow-700 flex items-center justify-center font-bold text-black border border-[#C9A84C]">
+              <div className="w-11 h-11 rounded-full bg-gradient-to-br from-yellow-500 to-yellow-700 flex items-center justify-center font-bold text-black border border-[#C9A84C] group-hover:scale-105 transition">
                 {targetUser?.firstName?.charAt(0)?.toUpperCase() || "?"}
               </div>
             )}
@@ -399,10 +407,37 @@ const Chat = () => {
                 {isOnline ? "● Online" : "Offline"}
               </p>
             </div>
+          </Link>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setOutgoingCallType("audio")}
+              title="Voice Call"
+              className="w-10 h-10 rounded-full bg-[#0A0F1E] border border-[#C9A84C]/40 text-[#C9A84C] hover:bg-[#C9A84C]/20 flex items-center justify-center text-base transition cursor-pointer"
+            >
+              📞
+            </button>
+            <button
+              type="button"
+              onClick={() => setOutgoingCallType("video")}
+              title="Video Call"
+              className="w-10 h-10 rounded-full bg-[#0A0F1E] border border-[#C9A84C]/40 text-[#C9A84C] hover:bg-[#C9A84C]/20 flex items-center justify-center text-base transition cursor-pointer"
+            >
+              📹
+            </button>
           </div>
         </div>
 
-        {/* 🟢 MESSAGES AREA */}
+        <CallModal
+          socket={socketInstance}
+          loggedInUser={loggedInUser}
+          targetUserId={targetUserId}
+          targetUser={targetUser}
+          outgoingCallType={outgoingCallType}
+          onClearOutgoing={() => setOutgoingCallType(null)}
+        />
+
         <div className="flex-1 p-4 overflow-y-auto flex flex-col gap-3 bg-[#0A0F1E] relative">
           {messages.map((msg, index) => {
             const senderId = typeof msg.senderId === "object" ? msg.senderId?._id : msg.senderId;
@@ -429,8 +464,6 @@ const Chat = () => {
 
             return (
               <div key={index} className={`relative group flex flex-col max-w-[70%] ${isMe ? "self-end items-end" : "self-start items-start"}`}>
-                
-                {/* Reply Indicator if applicable */}
                 {msg.replyToMsg && (
                   <div className="text-xs bg-gray-800/80 text-gray-300 p-1.5 rounded-t-lg border-l-2 border-[#C9A84C] mb-1">
                     ↳ {msg.replyToMsg}
@@ -475,10 +508,9 @@ const Chat = () => {
                       </div>
                     </div>
                   ) : (
-                    msg.text
+                    renderTextWithLinks(msg.text, isMe)
                   )}
 
-                  {/* Message Options Hover Trigger */}
                   {!msg.isDeleted && (
                     <button
                       onClick={() => setActiveMsgOptions(activeMsgOptions === index ? null : index)}
@@ -489,7 +521,6 @@ const Chat = () => {
                   )}
                 </div>
 
-                {/* Popover Options Menu */}
                 {activeMsgOptions === index && (
                   <div className={`absolute top-8 z-20 bg-[#111827] border border-[#C9A84C]/40 rounded-xl shadow-xl p-1 text-xs text-white flex flex-col gap-1 w-32 ${
                     isMe ? "right-0" : "left-0"
@@ -517,7 +548,6 @@ const Chat = () => {
           <div ref={chatBottomRef} />
         </div>
 
-        {/* 🟢 REPLY BANNER */}
         {replyTo && (
           <div className="px-4 py-2 bg-[#111827] border-t border-[#C9A84C]/20 flex justify-between items-center text-xs text-gray-300">
             <div>
@@ -527,7 +557,6 @@ const Chat = () => {
           </div>
         )}
 
-        {/* 🟢 POPUP 1: ATTACHMENT MENU (+ Click) */}
         {showAttachMenu && (
           <div className="absolute bottom-20 left-6 bg-[#111827] border border-[#C9A84C]/30 rounded-2xl p-2 shadow-2xl flex flex-col gap-1 z-30 w-48 text-sm">
             <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-3 p-2.5 hover:bg-[#C9A84C]/10 rounded-xl text-gray-200">
@@ -548,7 +577,6 @@ const Chat = () => {
           </div>
         )}
 
-        {/* 🟢 POPUP 2: EMOJI / GIF PICKER */}
         {showEmojiPicker && (
           <div className={`absolute bottom-20 left-16 bg-[#111827] border border-[#C9A84C]/30 rounded-2xl shadow-2xl z-30 text-sm ${
             activePickerTab === "emoji" ? "w-auto p-0 overflow-hidden" : "w-64 p-3"
@@ -593,8 +621,7 @@ const Chat = () => {
                   <p className="text-center text-xs text-gray-400 py-6">Loading GIFs...</p>
                 ) : gifError === "no-key" ? (
                   <p className="text-center text-[11px] text-gray-400 py-6 leading-relaxed px-2">
-                    Giphy API key set nahi hai. developers.giphy.com se free key lekar
-                    GIPHY_API_KEY me daalo.
+                    Giphy API key set nahi hai.
                   </p>
                 ) : gifError ? (
                   <p className="text-center text-xs text-gray-400 py-6">No GIFs found</p>
@@ -613,13 +640,7 @@ const Chat = () => {
                             key={gif.id}
                             src={gif.images?.fixed_width_small?.url || gif.images?.fixed_width?.url}
                             alt={gif.title || "gif"}
-                            onClick={() => {
-                              if (!gifUrl) {
-                                console.error("GIF url missing for", gif);
-                                return;
-                              }
-                              handleSendMessage(gifUrl, "image");
-                            }}
+                            onClick={() => gifUrl && handleSendMessage(gifUrl, "image")}
                             className="w-full h-20 rounded-lg cursor-pointer hover:opacity-80 object-cover"
                           />
                         );
@@ -632,7 +653,6 @@ const Chat = () => {
           </div>
         )}
 
-        {/* 🟢 POPUP 3: CREATE POLL */}
         {showPollModal && (
           <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-40 rounded-3xl">
             <div className="bg-[#111827] border border-[#C9A84C]/40 rounded-2xl p-4 w-80 shadow-2xl">
@@ -681,7 +701,6 @@ const Chat = () => {
           </div>
         )}
 
-        {/* 🟢 POPUP 4: SHARE CONTACT */}
         {showContactModal && (
           <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-40 rounded-3xl">
             <div className="bg-[#111827] border border-[#C9A84C]/40 rounded-2xl p-4 w-80 shadow-2xl">
@@ -718,7 +737,6 @@ const Chat = () => {
           </div>
         )}
 
-        {/* 🟢 POPUP 5: CAMERA */}
         {showCameraModal && (
           <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-40 rounded-3xl gap-4">
             <video ref={videoRef} autoPlay playsInline className="w-72 h-56 object-cover rounded-2xl border border-[#C9A84C]/40" />
@@ -736,9 +754,7 @@ const Chat = () => {
 
         <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" />
 
-        {/* 🟢 BOTTOM INPUT BAR */}
         <div className="p-3 bg-[#111827] border-t border-[#C9A84C]/20 flex items-center gap-2">
-          {/* + Attachment Button */}
           <button
             onClick={() => {
               setShowAttachMenu(!showAttachMenu);
@@ -749,7 +765,6 @@ const Chat = () => {
             +
           </button>
 
-          {/* Sticker/Emoji Button */}
           <button
             onClick={() => {
               setShowEmojiPicker(!showEmojiPicker);
@@ -760,15 +775,31 @@ const Chat = () => {
             😀
           </button>
 
-          {/* Text Input OR Recording Indicator */}
           {isRecording ? (
-            <div className="flex-1 flex items-center justify-between bg-[#0A0F1E] border border-red-500/50 rounded-2xl px-4 py-2.5">
-              <span className="flex items-center gap-2 text-red-400 text-sm">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
-                Recording {String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:
-                {String(recordingSeconds % 60).padStart(2, "0")}
-              </span>
-              <span className="text-xs text-gray-500">Release to send</span>
+            <div className="flex-1 flex items-center justify-between bg-[#0A0F1E] border border-red-500/50 rounded-2xl px-4 py-2">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={cancelRecording}
+                  title="Cancel recording"
+                  className="w-7 h-7 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500/30 flex items-center justify-center text-xs font-bold cursor-pointer transition"
+                >
+                  ✖
+                </button>
+                <span className="flex items-center gap-2 text-red-400 text-sm font-medium">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+                  {String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:
+                  {String(recordingSeconds % 60).padStart(2, "0")}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={sendRecording}
+                className="px-4 py-1.5 bg-[#C9A84C] text-[#0A0F1E] font-bold text-xs rounded-xl hover:bg-yellow-500 transition cursor-pointer"
+              >
+                Send ➤
+              </button>
             </div>
           ) : (
             <input
@@ -781,30 +812,26 @@ const Chat = () => {
             />
           )}
 
-          {/* Voice Mic (hold to record, WhatsApp style) or Send Button */}
-          {newMessage.trim() && !isRecording ? (
-            <button
-              onClick={() => handleSendMessage()}
-              className="px-5 py-2.5 bg-[#C9A84C] text-[#0A0F1E] font-bold text-sm rounded-2xl hover:bg-yellow-500 transition"
-            >
-              Send
-            </button>
-          ) : (
-            <button
-              onMouseDown={startRecording}
-              onMouseUp={stopRecording}
-              onMouseLeave={() => isRecording && stopRecording()}
-              onTouchStart={startRecording}
-              onTouchEnd={stopRecording}
-              className={`w-10 h-10 rounded-full flex items-center justify-center text-lg transition select-none ${
-                isRecording ? "bg-red-500 text-white animate-pulse scale-110" : "bg-[#0A0F1E] text-[#C9A84C] border border-[#C9A84C]/30"
-              }`}
-            >
-              🎙️
-            </button>
+          {!isRecording && (
+            newMessage.trim() ? (
+              <button
+                onClick={() => handleSendMessage()}
+                className="px-5 py-2.5 bg-[#C9A84C] text-[#0A0F1E] font-bold text-sm rounded-2xl hover:bg-yellow-500 transition cursor-pointer"
+              >
+                Send
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={startRecording}
+                title="Record voice note"
+                className="w-10 h-10 rounded-full flex items-center justify-center text-lg transition bg-[#0A0F1E] text-[#C9A84C] border border-[#C9A84C]/30 hover:bg-[#C9A84C]/20 cursor-pointer"
+              >
+                🎙️
+              </button>
+            )
           )}
         </div>
-
       </div>
     </div>
   );

@@ -10,21 +10,18 @@ import Connection from "./Connections";
 import Request from "./Request";
 import Signup from "./Signup";
 import Chat from "./Chat";
-
+import UserProfileView from "./UserProfileView";
 
 function App() {
   return (
     <Provider store={appStore}>
       <BrowserRouter basename="/">
         <Routes>
-          {/* 1. PUBLIC ROUTES (Standalone Pages - No Body Layout Wrapper) */}
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
 
-          {/* 2. ROOT PATH REDIRECT TO LOGIN */}
           <Route path="/" element={<Navigate to="/login" replace />} />
 
-          {/* 3. PROTECTED ROUTES (Inside Body Layout) */}
           <Route path="/" element={<Body />}>
             <Route path="feed" element={<Feed />} />
             <Route path="profile" element={<Profile />} />
@@ -32,10 +29,10 @@ function App() {
             <Route path="notifications" element={<Notification />} />
             <Route path="connections" element={<Connection />} />
             <Route path="request" element={<Request />} />
-            <Route path="chat/:targetUserId" element={<Chat/>} />
+            <Route path="chat/:targetUserId" element={<Chat />} />
+            <Route path="user/:userId" element={<UserProfileView />} />
           </Route>
 
-          {/* 4. CATCH ALL UNKNOWN ROUTES */}
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>

@@ -9,6 +9,7 @@ const EditProfile = ({ user }) => {
   const dispatch = useDispatch();
 
   const uploadInputRef = useRef(null);
+  const resumeInputRef = useRef(null);
   const videoRef = useRef(null);
 
   const [firstName, setFirstName] = useState(user?.firstName || "");
@@ -28,6 +29,8 @@ const EditProfile = ({ user }) => {
   const [about, setAbout] = useState(user?.about || "");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [toastMsg, setToastMsg] = useState("✨ Profile saved successfully");
+  const [isParsingResume, setIsParsingResume] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -48,7 +51,54 @@ const EditProfile = ({ user }) => {
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
-  // 📁 Handle File Upload
+  const handleResumeUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.type !== "application/pdf") {
+      setError("Please upload a valid PDF resume.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("resume", file);
+
+    try {
+      setError("");
+      setIsParsingResume(true);
+
+      const res = await axios.post(
+        BASE_URL + "/profile/parse-resume",
+        formData,
+        {
+          withCredentials: true,
+          headers: { "Content-Type": "multipart/form-data" },
+        }
+      );
+
+      const parsed = res?.data?.data;
+      if (parsed) {
+        if (parsed.about) setAbout(parsed.about);
+        if (Array.isArray(parsed.skills) && parsed.skills.length > 0) {
+          setSkillsInput(parsed.skills.join(", "));
+        }
+        setToastMsg("Profile fields populated from resume.");
+        setSuccess(true);
+        setTimeout(() => setSuccess(false), 3500);
+      }
+    } catch (err) {
+      const serverErr = err?.response?.data;
+      setError(
+        typeof serverErr === "string"
+          ? serverErr
+          : serverErr?.message || "Failed to parse resume."
+      );
+    } finally {
+      setIsParsingResume(false);
+      e.target.value = "";
+    }
+  };
+
   const handleImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -61,7 +111,6 @@ const EditProfile = ({ user }) => {
     setShowImageModal(false);
   };
 
-  // 📸 REAL CAMERA OPEN FUNCTION
   const startCamera = async () => {
     setShowImageModal(false);
     setIsCameraActive(true);
@@ -79,7 +128,6 @@ const EditProfile = ({ user }) => {
     }
   };
 
-  // 📸 SNAP SELFIE PHOTO
   const captureSelfie = () => {
     const video = videoRef.current;
     if (video) {
@@ -95,7 +143,6 @@ const EditProfile = ({ user }) => {
     }
   };
 
-  // 🛑 STOP CAMERA
   const stopCamera = () => {
     if (mediaStream) {
       mediaStream.getTracks().forEach((track) => track.stop());
@@ -125,6 +172,7 @@ const EditProfile = ({ user }) => {
       const updatedUser = res?.data?.data || res?.data;
       dispatch(addUser(updatedUser));
 
+      setToastMsg("✨ Profile saved successfully");
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
@@ -151,16 +199,14 @@ const EditProfile = ({ user }) => {
 
   return (
     <div className="flex justify-center items-start gap-10 mt-5 max-w-6xl mx-auto">
-      {/* TOAST */}
       {success && (
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50">
           <div className="px-6 py-3 rounded-xl bg-[#111827] border border-[#C9A84C]/40 text-[#C9A84C] shadow-[0_0_20px_rgba(201,168,76,0.3)] font-semibold">
-            ✨ Profile saved successfully
+            {toastMsg}
           </div>
         </div>
       )}
 
-      {/* HIDDEN FILE INPUT */}
       <input
         type="file"
         ref={uploadInputRef}
@@ -169,7 +215,14 @@ const EditProfile = ({ user }) => {
         className="hidden"
       />
 
-      {/* 🟢 POPUP MODAL FOR IMAGE SELECTION */}
+      <input
+        type="file"
+        ref={resumeInputRef}
+        onChange={handleResumeUpload}
+        accept="application/pdf"
+        className="hidden"
+      />
+
       {showImageModal && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 animate-fadeIn">
           <div className="bg-[#111827] border border-[#C9A84C]/50 rounded-2xl p-6 w-[320px] text-center shadow-[0_0_30px_rgba(201,168,76,0.2)]">
@@ -203,7 +256,6 @@ const EditProfile = ({ user }) => {
         </div>
       )}
 
-      {/* 🟢 REAL CAMERA STREAMING MODAL */}
       {isCameraActive && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
           <div className="bg-[#111827] border border-[#C9A84C] p-4 rounded-2xl flex flex-col items-center gap-4">
@@ -234,16 +286,26 @@ const EditProfile = ({ user }) => {
         </div>
       )}
 
-      {/* LEFT FORM */}
       <div className="w-[420px] sticky top-20">
         <div className="p-[2px] rounded-2xl bg-gradient-to-br from-[#C9A84C] to-[#8B6914]">
           <div className="bg-[#111827] rounded-2xl p-6">
-            <div className="text-center mb-6">
+            <div className="text-center mb-5">
               <h2 className="text-[#C9A84C] text-2xl font-bold tracking-widest">
                 EDIT PROFILE
               </h2>
               <div className="w-16 h-[2px] mx-auto mt-2 bg-gradient-to-r from-transparent via-[#C9A84C] to-transparent"></div>
             </div>
+
+            <button
+              type="button"
+              disabled={isParsingResume}
+              onClick={() => resumeInputRef.current.click()}
+              className="w-full mb-4 py-2.5 px-4 rounded-xl bg-[#0A0F1E] border border-dashed border-[#C9A84C]/60 text-[#C9A84C] hover:bg-[#C9A84C]/15 font-semibold text-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {isParsingResume
+                ? "Reading resume..."
+                : "📄 Autofill from Resume"}
+            </button>
 
             <div className="flex flex-col gap-3">
               <input
@@ -306,7 +368,6 @@ const EditProfile = ({ user }) => {
         </div>
       </div>
 
-      {/* RIGHT PREVIEW */}
       <div className="w-[420px] flex flex-col items-center">
         <p className="text-[#C9A84C] text-sm mb-3">Live Preview</p>
 
