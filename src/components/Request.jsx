@@ -1,5 +1,5 @@
 import axios from "axios";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { BASE_URL } from "../utils/constant";
 import { useDispatch, useSelector } from "react-redux";
 import { addRequest, removeRequest } from "../utils/requestSlice";
@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 const Request = () => {
   const request = useSelector((store) => store.request);
   const dispatch = useDispatch();
+  const [brokenPhotos, setBrokenPhotos] = useState({});
 
   const fetchRequest = async () => {
     try {
@@ -25,7 +26,8 @@ const Request = () => {
     fetchRequest();
   }, []);
 
-  if (!request) return <h1 className="text-center text-[#C9A84C] mt-10">Loading...</h1>;
+  if (!request)
+    return <h1 className="text-center text-[#C9A84C] mt-10">Loading...</h1>;
 
   if (request.length === 0)
     return <h1 className="text-center text-gray-400 mt-10">No Request Found!</h1>;
@@ -51,6 +53,7 @@ const Request = () => {
         const requestId = reqItem._id;
         const { _id: senderId, firstName, lastName, photoUrl, about, skills } =
           reqItem.sender || {};
+        const hasBrokenImg = !!brokenPhotos[requestId];
 
         return (
           <div
@@ -58,10 +61,13 @@ const Request = () => {
             className="w-full max-w-[450px] bg-[#0f172a] rounded-2xl p-5 flex gap-4 shadow-lg border border-[#C9A84C]/30 hover:shadow-[0_0_25px_rgba(201,168,76,0.25)] transition"
           >
             <Link to={`/user/${senderId}`} className="shrink-0">
-              {photoUrl ? (
+              {photoUrl && !hasBrokenImg ? (
                 <img
                   src={photoUrl}
                   alt="profile"
+                  onError={() =>
+                    setBrokenPhotos((prev) => ({ ...prev, [requestId]: true }))
+                  }
                   className="w-20 h-20 rounded-full object-cover border-2 border-[#C9A84C] hover:scale-105 transition"
                 />
               ) : (
